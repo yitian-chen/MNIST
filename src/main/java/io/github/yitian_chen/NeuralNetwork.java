@@ -172,15 +172,29 @@ public class NeuralNetwork {
     }
 
     /**
-     * Predict raw output activations for all 10 digit classes.
-     * Returns a 10-element array of sigmoid outputs for confidence display.
+     * Predict class probabilities for all 10 digit classes.
+     * Applies softmax normalization so outputs sum to 1, making them
+     * directly comparable as confidence scores.
      */
     public double[] predictOutput(double[] input) {
         SimpleMatrix x = new SimpleMatrix(inputSize, 1, true, input);
         ForwardResult fr = forward(x);
+
         double[] output = new double[outputSize];
+        double maxLogit = Double.NEGATIVE_INFINITY;
         for (int i = 0; i < outputSize; i++) {
             output[i] = fr.a2.get(i, 0);
+            if (output[i] > maxLogit) maxLogit = output[i];
+        }
+
+        // Softmax: subtract max for numerical stability
+        double sum = 0;
+        for (int i = 0; i < outputSize; i++) {
+            output[i] = Math.exp(output[i] - maxLogit);
+            sum += output[i];
+        }
+        for (int i = 0; i < outputSize; i++) {
+            output[i] /= sum;
         }
         return output;
     }

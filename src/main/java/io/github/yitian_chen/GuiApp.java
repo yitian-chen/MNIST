@@ -32,7 +32,7 @@ public class GuiApp {
     private static final long RANDOM_SEED = 42;
     private static final int CANVAS_SIZE = 280;
     private static final int MNIST_SIZE = 28;
-    private static final float BRUSH_RADIUS = 12f;
+    private static final float BRUSH_SIZE = 30f;
     private static final Color BAR_COLOR = new Color(70, 130, 180);
     private static final Color TOP_BAR_COLOR = new Color(34, 139, 34);
 
@@ -135,7 +135,7 @@ public class GuiApp {
         JPanel leftPanel = new JPanel(new BorderLayout());
         leftPanel.setBorder(BorderFactory.createTitledBorder("手写区域"));
         leftPanel.add(canvas, BorderLayout.CENTER);
-        leftPanel.setPreferredSize(new Dimension(CANVAS_SIZE + 30, CANVAS_SIZE + 50));
+        leftPanel.setPreferredSize(new Dimension(CANVAS_SIZE + 30, CANVAS_SIZE + 110));
 
         JPanel rightPanel = buildResultPanel();
 
@@ -158,23 +158,23 @@ public class GuiApp {
         JPanel panel = new JPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
         panel.setBorder(BorderFactory.createTitledBorder("识别结果"));
-        panel.setPreferredSize(new Dimension(260, CANVAS_SIZE + 20));
+        panel.setPreferredSize(new Dimension(260, CANVAS_SIZE + 100));
 
         resultDigitLabel = new JLabel("?", SwingConstants.CENTER);
-        resultDigitLabel.setFont(new Font("SansSerif", Font.BOLD, 72));
+        resultDigitLabel.setFont(new Font("SansSerif", Font.BOLD, 56));
         resultDigitLabel.setForeground(new Color(50, 50, 50));
         resultDigitLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
-        resultDigitLabel.setMaximumSize(new Dimension(260, 90));
+        resultDigitLabel.setMaximumSize(new Dimension(260, 75));
 
         panel.add(resultDigitLabel);
-        panel.add(Box.createVerticalStrut(10));
+        panel.add(Box.createVerticalStrut(5));
 
         JLabel hintLabel = new JLabel("置信度", SwingConstants.LEFT);
-        hintLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        hintLabel.setFont(new Font("SansSerif", Font.PLAIN, 11));
         hintLabel.setForeground(Color.GRAY);
         hintLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         panel.add(hintLabel);
-        panel.add(Box.createVerticalStrut(5));
+        panel.add(Box.createVerticalStrut(2));
 
         barsPanel = new JPanel();
         barsPanel.setLayout(new BoxLayout(barsPanel, BoxLayout.Y_AXIS));
@@ -183,28 +183,27 @@ public class GuiApp {
 
         for (int i = 0; i < 10; i++) {
             JPanel row = new JPanel(new BorderLayout(5, 0));
-            row.setMaximumSize(new Dimension(240, 24));
+            row.setMaximumSize(new Dimension(240, 20));
 
             JLabel label = new JLabel(String.valueOf(i), SwingConstants.CENTER);
-            label.setFont(new Font("SansSerif", Font.BOLD, 14));
-            label.setPreferredSize(new Dimension(24, 20));
+            label.setFont(new Font("SansSerif", Font.BOLD, 13));
+            label.setPreferredSize(new Dimension(22, 18));
             row.add(label, BorderLayout.WEST);
 
             JProgressBar bar = new JProgressBar(0, 100);
             bar.setStringPainted(false);
             bar.setForeground(BAR_COLOR);
-            bar.setPreferredSize(new Dimension(180, 18));
+            bar.setPreferredSize(new Dimension(180, 16));
             row.add(bar, BorderLayout.CENTER);
 
             JLabel pctLabel = new JLabel(" 0%", SwingConstants.LEFT);
             pctLabel.setFont(new Font("SansSerif", Font.PLAIN, 11));
-            pctLabel.setPreferredSize(new Dimension(40, 20));
+            pctLabel.setPreferredSize(new Dimension(38, 18));
             row.add(pctLabel, BorderLayout.EAST);
 
             confidenceBars[i] = bar;
             confidenceLabels[i] = pctLabel;
             barsPanel.add(row);
-            barsPanel.add(Box.createVerticalStrut(1));
         }
 
         panel.add(barsPanel);
@@ -335,8 +334,8 @@ public class GuiApp {
             Graphics2D g2 = image.createGraphics();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(Color.BLACK);
-            g2.fillOval(x - (int) BRUSH_RADIUS / 2, y - (int) BRUSH_RADIUS / 2,
-                    (int) BRUSH_RADIUS, (int) BRUSH_RADIUS);
+            int r = (int) BRUSH_SIZE / 2;
+            g2.fillOval(x - r, y - r, (int) BRUSH_SIZE, (int) BRUSH_SIZE);
             g2.dispose();
             repaint();
         }
@@ -345,7 +344,7 @@ public class GuiApp {
             Graphics2D g2 = image.createGraphics();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setColor(Color.BLACK);
-            g2.setStroke(new BasicStroke(BRUSH_RADIUS, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.setStroke(new BasicStroke(BRUSH_SIZE, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g2.drawLine(x1, y1, x2, y2);
             g2.dispose();
             repaint();
@@ -353,27 +352,89 @@ public class GuiApp {
 
         /**
          * Convert the 280x280 drawing to a 784-element array matching MNIST format.
-         * Each 10x10 block is averaged into one 28x28 pixel, then inverted so that
-         * black strokes = 1.0 (active) and white background = 0.0.
+         *
+         * Pipeline: downsample (10x10 avg) -> invert -> Gaussian blur -> center.
          */
         double[] getImageData() {
+            // 1. Downsample 280x280 -> 28x28, invert to match MNIST (stroke=1, bg=0)
             double[] data = new double[MNIST_SIZE * MNIST_SIZE];
             for (int row = 0; row < MNIST_SIZE; row++) {
                 for (int col = 0; col < MNIST_SIZE; col++) {
                     double sum = 0;
                     for (int y = row * 10; y < (row + 1) * 10; y++) {
                         for (int x = col * 10; x < (col + 1) * 10; x++) {
-                            int rgb = image.getRGB(x, y);
-                            int gray = (rgb >> 16) & 0xFF;
+                            int gray = (image.getRGB(x, y) >> 16) & 0xFF;
                             sum += gray;
                         }
                     }
-                    double avg = sum / 100.0;
-                    // Invert: white bg -> 0, black stroke -> 1 (MNIST convention)
-                    data[row * MNIST_SIZE + col] = 1.0 - (avg / 255.0);
+                    data[row * MNIST_SIZE + col] = 1.0 - (sum / 2550.0);
                 }
             }
+
+            // 2. Apply Gaussian blur to soften edges (matches MNIST anti-aliasing)
+            data = applyGaussianBlur(data);
+
+            // 3. Center the digit using center-of-mass
+            data = centerDigit(data);
+
             return data;
+        }
+
+        /**
+         * 3x3 Gaussian blur: kernel [[1,2,1],[2,4,2],[1,2,1]] / 16
+         */
+        private double[] applyGaussianBlur(double[] data) {
+            double[] result = new double[MNIST_SIZE * MNIST_SIZE];
+            for (int r = 0; r < MNIST_SIZE; r++) {
+                for (int c = 0; c < MNIST_SIZE; c++) {
+                    double sum = 0;
+                    for (int dr = -1; dr <= 1; dr++) {
+                        for (int dc = -1; dc <= 1; dc++) {
+                            int nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < MNIST_SIZE && nc >= 0 && nc < MNIST_SIZE) {
+                                int w = (1 + (dr == 0 ? 1 : 0)) * (1 + (dc == 0 ? 1 : 0));
+                                sum += data[nr * MNIST_SIZE + nc] * w;
+                            }
+                        }
+                    }
+                    result[r * MNIST_SIZE + c] = sum / 16.0;
+                }
+            }
+            return result;
+        }
+
+        /**
+         * Shift the digit so its center of mass aligns with the image center.
+         * Clamps shift to avoid clipping the digit.
+         */
+        private double[] centerDigit(double[] data) {
+            double totalMass = 0, sumR = 0, sumC = 0;
+            for (int r = 0; r < MNIST_SIZE; r++) {
+                for (int c = 0; c < MNIST_SIZE; c++) {
+                    double v = data[r * MNIST_SIZE + c];
+                    totalMass += v;
+                    sumR += r * v;
+                    sumC += c * v;
+                }
+            }
+            if (totalMass < 0.01) return data;
+
+            int cx = (int) Math.round(sumC / totalMass);
+            int cy = (int) Math.round(sumR / totalMass);
+            int shiftX = Math.max(-4, Math.min(4, MNIST_SIZE / 2 - cx));
+            int shiftY = Math.max(-4, Math.min(4, MNIST_SIZE / 2 - cy));
+
+            double[] centered = new double[MNIST_SIZE * MNIST_SIZE];
+            for (int r = 0; r < MNIST_SIZE; r++) {
+                for (int c = 0; c < MNIST_SIZE; c++) {
+                    int sr = r - shiftY;
+                    int sc = c - shiftX;
+                    if (sr >= 0 && sr < MNIST_SIZE && sc >= 0 && sc < MNIST_SIZE) {
+                        centered[r * MNIST_SIZE + c] = data[sr * MNIST_SIZE + sc];
+                    }
+                }
+            }
+            return centered;
         }
 
         void clear() {

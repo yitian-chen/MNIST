@@ -367,7 +367,7 @@ public class GuiApp {
                             sum += gray;
                         }
                     }
-                    data[row * MNIST_SIZE + col] = 1.0 - (sum / 2550.0);
+                    data[row * MNIST_SIZE + col] = 1.0 - (sum / 25500.0);
                 }
             }
 

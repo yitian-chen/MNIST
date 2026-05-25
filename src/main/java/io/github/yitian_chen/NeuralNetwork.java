@@ -2,6 +2,7 @@ package io.github.yitian_chen;
 
 import org.ejml.simple.SimpleMatrix;
 
+import java.io.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -42,6 +43,17 @@ public class NeuralNetwork {
         this.learningRate = learningRate;
         this.random = random;
         initWeights();
+    }
+
+    /**
+     * Private constructor for loading pre-trained weights — skips initialization.
+     */
+    private NeuralNetwork(int inputSize, int hiddenSize, int outputSize) {
+        this.inputSize = inputSize;
+        this.hiddenSize = hiddenSize;
+        this.outputSize = outputSize;
+        this.learningRate = 0;
+        this.random = null;
     }
 
     /**
@@ -143,7 +155,7 @@ public class NeuralNetwork {
     /**
      * Predict the digit class for a single input.
      */
-    private int predict(double[] input) {
+    public int predict(double[] input) {
         SimpleMatrix x = new SimpleMatrix(inputSize, 1, true, input);
         ForwardResult fr = forward(x);
 
@@ -157,6 +169,20 @@ public class NeuralNetwork {
             }
         }
         return maxIdx;
+    }
+
+    /**
+     * Predict raw output activations for all 10 digit classes.
+     * Returns a 10-element array of sigmoid outputs for confidence display.
+     */
+    public double[] predictOutput(double[] input) {
+        SimpleMatrix x = new SimpleMatrix(inputSize, 1, true, input);
+        ForwardResult fr = forward(x);
+        double[] output = new double[outputSize];
+        for (int i = 0; i < outputSize; i++) {
+            output[i] = fr.a2.get(i, 0);
+        }
+        return output;
     }
 
     /**
@@ -179,5 +205,83 @@ public class NeuralNetwork {
         SimpleMatrix t = new SimpleMatrix(outputSize, 1);
         t.set(label & 0xFF, 0, 1.0);
         return t;
+    }
+
+    // ---- Model persistence ----
+
+    /**
+     * Save trained weights to a binary file.
+     */
+    public void saveWeights(String filePath) throws IOException {
+        new File(filePath).getParentFile().mkdirs();
+        try (DataOutputStream dos = new DataOutputStream(
+                new BufferedOutputStream(new FileOutputStream(filePath)))) {
+            dos.writeInt(inputSize);
+            dos.writeInt(hiddenSize);
+            dos.writeInt(outputSize);
+            saveMatrix(dos, W1);
+            saveMatrix(dos, b1);
+            saveMatrix(dos, W2);
+            saveMatrix(dos, b2);
+        }
+    }
+
+    /**
+     * Load trained weights from a binary file into this network.
+     */
+    public void loadWeights(String filePath) throws IOException {
+        try (DataInputStream dis = new DataInputStream(
+                new BufferedInputStream(new FileInputStream(filePath)))) {
+            int is = dis.readInt();
+            int hs = dis.readInt();
+            int os = dis.readInt();
+            if (is != inputSize || hs != hiddenSize || os != outputSize) {
+                throw new IOException("Model architecture mismatch");
+            }
+            W1 = loadMatrix(dis);
+            b1 = loadMatrix(dis);
+            W2 = loadMatrix(dis);
+            b2 = loadMatrix(dis);
+        }
+    }
+
+    /**
+     * Factory method: create a NeuralNetwork from a saved weights file.
+     */
+    public static NeuralNetwork loadFromFile(String filePath) throws IOException {
+        try (DataInputStream dis = new DataInputStream(
+                new BufferedInputStream(new FileInputStream(filePath)))) {
+            int inputSize = dis.readInt();
+            int hiddenSize = dis.readInt();
+            int outputSize = dis.readInt();
+            NeuralNetwork nn = new NeuralNetwork(inputSize, hiddenSize, outputSize);
+            nn.W1 = loadMatrix(dis);
+            nn.b1 = loadMatrix(dis);
+            nn.W2 = loadMatrix(dis);
+            nn.b2 = loadMatrix(dis);
+            return nn;
+        }
+    }
+
+    private void saveMatrix(DataOutputStream dos, SimpleMatrix m) throws IOException {
+        dos.writeInt(m.numRows());
+        dos.writeInt(m.numCols());
+        for (int i = 0; i < m.numRows(); i++) {
+            for (int j = 0; j < m.numCols(); j++) {
+                dos.writeDouble(m.get(i, j));
+            }
+        }
+    }
+
+    private static SimpleMatrix loadMatrix(DataInputStream dis) throws IOException {
+        int rows = dis.readInt();
+        int cols = dis.readInt();
+        SimpleMatrix m = new SimpleMatrix(rows, cols);
+        for (int i = 0; i < rows; i++) {
+            for (int j = 0; j < cols; j++) {
+                m.set(i, j, dis.readDouble());
+            }
+        }
+        return m;
     }
 }

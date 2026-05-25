@@ -57,5 +57,9 @@ public class Main {
         // 4. Final result
         double finalAcc = nn.evaluateAccuracy(testImages, testLabels);
         System.out.printf("%nFinal Test Accuracy: %.4f (%.2f%%)%n", finalAcc, finalAcc * 100);
+
+        // 5. Save trained model
+        nn.saveWeights("model/weights.dat");
+        System.out.println("Model saved to model/weights.dat");
     }
 }
